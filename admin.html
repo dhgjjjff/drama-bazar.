@@ -21,7 +21,7 @@
         <div class="flex justify-between items-center mb-6 pb-4 border-b border-zinc-800">
             <div>
                 <h1 class="text-3xl font-black italic text-green-500 tracking-tighter">DRAMA BAZAR</h1>
-                <p class="text-xs text-zinc-400 font-semibold mt-0.5">Pro CMS Dashboard & Multi-Server Engine</p>
+                <p class="text-xs text-zinc-400 font-semibold mt-0.5">Pro CMS Dashboard & Live Analytics Engine</p>
             </div>
             <a href="index.html" class="px-4 py-2 bg-zinc-900 hover:bg-zinc-800 text-xs font-bold rounded-xl border border-zinc-800 transition-all flex items-center gap-2">
                 <i data-lucide="external-link" class="w-4 h-4"></i> View Main Site
@@ -29,7 +29,11 @@
         </div>
 
         <!-- Dashboard Stats -->
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-8">
+            <div class="premium-glass p-4 rounded-2xl border border-zinc-800 text-center">
+                <p class="text-[10px] text-zinc-500 uppercase tracking-widest font-bold">Total Views</p>
+                <h3 id="statViews" class="text-2xl font-black text-green-400 mt-1">0</h3>
+            </div>
             <div class="premium-glass p-4 rounded-2xl border border-zinc-800 text-center">
                 <p class="text-[10px] text-zinc-500 uppercase tracking-widest font-bold">Total Content</p>
                 <h3 id="statTotal" class="text-2xl font-black text-white mt-1">0</h3>
@@ -42,9 +46,19 @@
                 <p class="text-[10px] text-zinc-500 uppercase tracking-widest font-bold">Movies</p>
                 <h3 id="statMovie" class="text-2xl font-black text-cyan-400 mt-1">0</h3>
             </div>
-            <div class="premium-glass p-4 rounded-2xl border border-zinc-800 text-center">
+            <div class="premium-glass p-4 rounded-2xl border border-zinc-800 text-center col-span-2 sm:col-span-1">
                 <p class="text-[10px] text-zinc-500 uppercase tracking-widest font-bold">Anime Series</p>
                 <h3 id="statAnime" class="text-2xl font-black text-purple-400 mt-1">0</h3>
+            </div>
+        </div>
+
+        <!-- Top Viewed Analytics Dashboard -->
+        <div class="premium-glass rounded-3xl p-6 mb-8 border border-zinc-800 shadow-2xl">
+            <h2 class="text-base font-black text-zinc-200 mb-4 flex items-center gap-2 uppercase tracking-wider">
+                <i data-lucide="trending-up" class="text-green-400 w-4 h-4"></i> Most Viewed Dramas (Top 5)
+            </h2>
+            <div id="topViewedList" class="space-y-2">
+                <p class="text-zinc-500 text-xs">Loading view stats...</p>
             </div>
         </div>
 
@@ -227,14 +241,13 @@
                 episode: String(currentEp),
                 description: document.getElementById('description').value,
                 embed: document.getElementById('embed').value,
-                embed2: document.getElementById('embed2').value || "", // Server 2 (Xcloud)
+                embed2: document.getElementById('embed2').value || "",
                 isActive: document.getElementById('isActive').checked,
                 updatedAt: new Date().toISOString()
             };
 
             try {
                 if (editDocId) {
-                    // Smart Sync: sync poster and metadata across all same seriesId
                     const q = query(collection(db, "movies"), where("seriesId", "==", payload.seriesId));
                     const snap = await getDocs(q);
                     const updatePromises = [];
@@ -252,10 +265,10 @@
                     resetFormState();
                 } else {
                     payload.createdAt = new Date().toISOString();
+                    payload.views = 0;
                     await addDoc(collection(db, "movies"), payload);
                     alert(`✅ Success! Episode ${currentEp} Published with Multi-Server.`);
                     
-                    // Clear embed boxes & increment episode by 1
                     document.getElementById('embed').value = '';
                     document.getElementById('embed2').value = '';
                     document.getElementById('episode').value = currentEp + 1;
@@ -282,11 +295,53 @@
         });
 
         function updateStats(data) {
+            const totalViews = data.reduce((sum, item) => sum + (item.views || 0), 0);
+            document.getElementById('statViews').innerText = totalViews;
             totalCount.innerText = data.length;
             document.getElementById('statTotal').innerText = data.length;
             document.getElementById('statKdrama').innerText = data.filter(d => d.category === 'Korean Drama').length;
             document.getElementById('statMovie').innerText = data.filter(d => d.category && d.category.includes('Movie')).length;
             document.getElementById('statAnime').innerText = data.filter(d => d.category === 'Anime Series').length;
+
+            // Group views by Series ID
+            const seriesMap = {};
+            data.forEach(item => {
+                const key = item.seriesId || item.id;
+                if (!seriesMap[key]) {
+                    seriesMap[key] = {
+                        title: item.title || 'Untitled',
+                        category: item.category || 'Drama',
+                        img: item.img,
+                        views: 0
+                    };
+                }
+                seriesMap[key].views += (item.views || 0);
+            });
+
+            const topSeries = Object.values(seriesMap)
+                .sort((a, b) => b.views - a.views)
+                .slice(0, 5);
+
+            const topViewedList = document.getElementById('topViewedList');
+            if (topSeries.length === 0) {
+                topViewedList.innerHTML = `<p class="text-zinc-600 text-xs">Abhi tak koi views nahi aaye hain.</p>`;
+            } else {
+                topViewedList.innerHTML = topSeries.map((s, idx) => `
+                    <div class="flex items-center justify-between p-3 bg-[#121215] border border-zinc-800/80 rounded-xl">
+                        <div class="flex items-center gap-3 overflow-hidden">
+                            <span class="text-xs font-black text-green-400 w-5">#${idx + 1}</span>
+                            <img src="${s.img}" class="w-9 h-9 object-cover rounded-lg bg-zinc-800 flex-shrink-0" onerror="this.src='https://images.unsplash.com/photo-1594909122845-11baa439b7bf?q=80&w=500&auto=format&fit=crop'">
+                            <div class="truncate">
+                                <h4 class="font-bold text-xs text-zinc-200 truncate">${s.title}</h4>
+                                <p class="text-[10px] text-zinc-500">${s.category}</p>
+                            </div>
+                        </div>
+                        <span class="text-xs font-black text-cyan-400 bg-cyan-500/10 px-2.5 py-1 rounded-lg border border-cyan-500/20 flex-shrink-0">
+                            👁️ ${s.views}
+                        </span>
+                    </div>
+                `).join('');
+            }
         }
 
         function renderList(data) {
@@ -317,7 +372,7 @@
                                     ${d.isActive !== false ? 'ACTIVE' : 'HIDDEN'}
                                 </span>
                             </div>
-                            <p class="text-[10px] text-zinc-500 mt-0.5">${d.category} | S${d.season || 1} E${d.episode || 1} | ${d.embed2 ? 'Dual Server ⚡' : 'Abyss Only'}</p>
+                            <p class="text-[10px] text-zinc-500 mt-0.5">${d.category} | S${d.season || 1} E${d.episode || 1} | ${d.embed2 ? 'Dual Server ⚡' : 'Abyss Only'} | 👁️ ${d.views || 0} views</p>
                         </div>
                     </div>
                     <div class="flex items-center gap-2 flex-shrink-0 ml-2">
