@@ -36,7 +36,7 @@
 
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-        import { getFirestore, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+        import { getFirestore, collection, onSnapshot, doc, updateDoc, increment } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyBtg0Np6be7dRKtXSumGM3oNCVvLZdtY38",
@@ -96,6 +96,20 @@
 
             const isFav = (seriesId) => favorites.some(fav => fav.seriesId === seriesId);
 
+            // PLAY HANDLER + AUTO VIEW COUNTER
+            const handlePlay = async (item) => {
+                setSelectedContent(item);
+                setCurrentPage('player');
+                setActiveServer('server1');
+                try {
+                    await updateDoc(doc(db, "movies", item.id), {
+                        views: increment(1)
+                    });
+                } catch (err) {
+                    console.log("View count update error:", err);
+                }
+            };
+
             useEffect(() => {
                 const fadeTimer = setTimeout(() => setIsFading(true), 2000); 
                 const hideTimer = setTimeout(() => setShowSplash(false), 2500); 
@@ -105,20 +119,21 @@
             useEffect(() => {
                 const unsubscribe = onSnapshot(collection(db, "movies"), (querySnapshot) => {
                     const items = [];
-                    querySnapshot.forEach((doc) => { 
-                        const data = doc.data();
+                    querySnapshot.forEach((docSnap) => { 
+                        const data = docSnap.data();
                         if (data.isActive !== false) {
                             items.push({ 
-                                id: doc.id, 
+                                id: docSnap.id, 
                                 title: data.title || "Untitled Drama",
                                 img: (data.img && data.img.trim() !== "") ? data.img : DEFAULT_POSTER,
                                 category: data.category || "Trending",
-                                seriesId: data.seriesId || doc.id,
+                                seriesId: data.seriesId || docSnap.id,
                                 lang: data.lang || "Hindi",
                                 episode: data.episode || "1",
                                 season: data.season || "1",
                                 embed: data.embed || "",
-                                embed2: data.embed2 || "", // Server 2 (Xcloud)
+                                embed2: data.embed2 || "",
+                                views: data.views || 0,
                                 description: data.description || "Coming soon on Drama Bazar"
                             }); 
                         }
@@ -131,7 +146,7 @@
             useEffect(() => {
                 if (selectedContent) {
                     setSelectedSeason(String(selectedContent.season || '1'));
-                    setActiveServer('server1'); // Default back to Server 1 on change
+                    setActiveServer('server1');
                 }
             }, [selectedContent]);
 
@@ -247,7 +262,7 @@
 
             const renderCard = (item, idx) => {
                 const favoriteActive = isFav(item.seriesId);
-                return h('div', { key: item.id, onClick: () => { setSelectedContent(item); setCurrentPage('player'); }, className: 'min-w-[170px] max-w-[170px] cursor-pointer group relative' },
+                return h('div', { key: item.id, onClick: () => handlePlay(item), className: 'min-w-[170px] max-w-[170px] cursor-pointer group relative' },
                     h('div', { className: `relative rounded-2xl overflow-hidden transition-all card-shadow bg-zinc-900 aspect-video ${getGlowClass(idx)}` },
                         h('img', { src: item.img, onError: (e) => { e.target.src = DEFAULT_POSTER; }, className: 'w-full h-full object-cover group-hover:scale-105 transition-transform duration-300' }),
                         h('div', { className: 'absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent' }),
@@ -290,8 +305,6 @@
 
                     // SERVER SELECTOR & CONTROLS
                     h('div', { className: 'p-5 flex-1' },
-                        
-                        // SELECT SERVER SECTION (EXACTLY AS SCREENSHOT)
                         h('div', { className: 'mb-6 p-4 rounded-2xl bg-[#0c0c10] border border-zinc-800/80' },
                             h('h3', { className: 'text-xs font-black uppercase tracking-wider text-zinc-300 mb-3 flex items-center gap-1.5' },
                                 h('i', { 'data-lucide': 'hard-drive', className: 'w-3.5 h-3.5 text-green-400' }),
@@ -367,7 +380,7 @@
                                 .sort((a, b) => Number(a.episode) - Number(b.episode))
                                 .map(ep => h('button', { 
                                     key: ep.id,
-                                    onClick: () => { setSelectedContent(ep); setActiveServer('server1'); },
+                                    onClick: () => handlePlay(ep),
                                     className: 'py-3.5 rounded-xl font-bold text-xs transition-all ' + (ep.id === selectedContent.id ? 'bg-gradient-to-r from-green-500 to-emerald-600 text-black shadow-lg shadow-green-500/30 scale-[1.02]' : 'bg-[#121215] text-zinc-400 border border-zinc-800/80 hover:bg-zinc-800/40')
                                 }, 'Ep ' + ep.episode))
                             )
@@ -418,7 +431,7 @@
                     currentNav === 'home' ? h('div', null,
                         currentSliderItem && !searchQuery && h('div', { className: 'px-5 py-3' },
                             h('div', { 
-                                onClick: () => { setSelectedContent(currentSliderItem); setCurrentPage('player'); },
+                                onClick: () => handlePlay(currentSliderItem),
                                 className: `w-full h-48 relative rounded-3xl overflow-hidden cursor-pointer card-shadow group transition-all ${getGlowClass(0)}`
                             },
                                 h('img', { 
